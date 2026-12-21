@@ -269,3 +269,88 @@ def get_soil_keys() -> List[str]:
 
 def get_soil_preset(soil_key: str) -> Dict[str, Any]:
     return dict(SOIL_TYPES.get(soil_key, SOIL_TYPES["alluvial"]))
+
+
+# Real-world Indian regional benchmark profiles for model sanity testing.
+# Each profile represents a well-known Indian agricultural belt and its expected crop.
+SANITY_TEST_CASES: List[Dict[str, Any]] = [
+    {
+        "region_key": "sanity_kerala",
+        "expected_crop": "coconut",
+        "inputs": {
+            "N": 22,
+            "P": 18,
+            "K": 30,
+            "temperature": 27.5,
+            "humidity": 94.0,
+            "ph": 6.0,
+            "rainfall": 185.0,
+        },
+    },
+    {
+        "region_key": "sanity_assam_wb",
+        "expected_crop": "rice",
+        "inputs": {
+            "N": 82,
+            "P": 48,
+            "K": 40,
+            "temperature": 24.0,
+            "humidity": 82.0,
+            "ph": 6.4,
+            "rainfall": 235.0,
+        },
+    },
+    {
+        "region_key": "sanity_kashmir_hp",
+        "expected_crop": "apple",
+        "inputs": {
+            "N": 20,
+            "P": 132,
+            "K": 200,
+            "temperature": 22.5,
+            "humidity": 92.0,
+            "ph": 5.9,
+            "rainfall": 112.0,
+        },
+    },
+    {
+        "region_key": "sanity_gujarat_mh",
+        "expected_crop": "cotton",
+        "inputs": {
+            "N": 118,
+            "P": 46,
+            "K": 20,
+            "temperature": 24.2,
+            "humidity": 80.0,
+            "ph": 6.9,
+            "rainfall": 80.0,
+        },
+    },
+    {
+        "region_key": "sanity_rajasthan",
+        "expected_crop": "mothbeans",
+        "inputs": {
+            "N": 22,
+            "P": 48,
+            "K": 20,
+            "temperature": 28.0,
+            "humidity": 53.0,
+            "ph": 7.4,
+            "rainfall": 50.0,
+        },
+    },
+    {
+        "region_key": "sanity_coorg_ka",
+        "expected_crop": "coffee",
+        "inputs": {
+            "N": 100,
+            "P": 28,
+            "K": 30,
+            "temperature": 25.5,
+            "humidity": 60.0,
+            "ph": 6.6,
+            "rainfall": 160.0,
+        },
+    },
+]
+

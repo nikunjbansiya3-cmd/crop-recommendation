@@ -20,19 +20,21 @@ A Streamlit + Machine Learning web application that combines **real-time Indian 
   - தமிழ் (Tamil)
   - తెలుగు (Telugu)
   - Translates UI labels, weather conditions, soil types, seasons, water needs, and all **22 crop names**.
-- **ML Model & Explainability**
+- **ML Model, Validation & Proof**
   - Random Forest classifier trained on `Crop_recommendation.csv` (2,200 rows, 22 crops, 7 features).
   - Loads pre-trained `crop_model.joblib` (auto-trains & caches if missing).
+  - Dedicated **Model Validation & Proof** tab with **Decision Tree vs Random Forest**, **5-Fold Stratified Cross-Validation**, **Macro Precision / Recall / F1**, **Feature Importance** chart, **Per-Crop Performance** table, **Misclassification Analysis**, **22×22 Confusion Matrix**, and **6 Real-World Indian Sanity Test Cases**.
   - Shows recommended crop with **confidence score**, **season (Kharif/Rabi/Zaid/Perennial)**, **water need**, **Top 3 choices**, **Top 5 comparison chart**, and **Your Inputs vs. Crop Dataset Average**.
 
 ## 🗂️ Project Structure
 
 ```text
 crop-recommendation/
-├── app.py                   # Streamlit web app
-├── train_model.py           # Model training & evaluation script
+├── app.py                   # Streamlit web app (Recommender + Validation tabs)
+├── train_model.py           # Model training, CV & sanity test script
+├── model_eval.py            # Shared evaluation, CV, confusion matrix & sanity checks
 ├── weather_service.py       # Open-Meteo live weather & geocoding client
-├── soil_data.py             # Indian state presets, soil baselines & crop metadata
+├── soil_data.py             # Indian state presets, soil baselines, crop metadata & sanity cases
 ├── translations.py          # 6-language i18n dictionary (EN, HI, KN, GU, TA, TE)
 ├── Crop_recommendation.csv  # Dataset (2,200 rows, 22 crops)
 ├── requirements.txt         # Python dependencies

@@ -16,6 +16,7 @@ from soil_data import (
     get_soil_preset,
     get_state_names,
 )
+from ui import hero, inject_css, ranking, result_card, tiles
 from translations import LANGUAGES, crop_name, soil_name, t
 from weather_service import (
     WeatherServiceError,
@@ -35,7 +36,11 @@ st.set_page_config(
     page_title=t("page_title", initial_lang),
     page_icon="🌱",
     layout="centered",
+    initial_sidebar_state="collapsed",
 )
+
+
+inject_css()
 
 
 @st.cache_data
@@ -190,280 +195,272 @@ init_session_state()
 model, metrics = load_model_and_metrics()
 crop_averages = compute_crop_averages()
 
-# --- Sidebar: Language, Weather Mode, Model Info ---
 with st.sidebar:
-    lang_code = st.selectbox(
-        "🌐 " + t("select_language", st.session_state["lang"]),
+    st.subheader(t("sidebar_about", st.session_state["lang"]))
+    acc_value = metrics.get("random_forest_accuracy")
+    st.markdown(
+        t(
+            "about_model",
+            st.session_state["lang"],
+            n_trees=metrics.get("n_estimators", 100),
+            rows=metrics.get("rows", 2200),
+            crops=metrics.get("num_crops", 22),
+            acc=f"{acc_value:.2f}%" if acc_value is not None else "N/A",
+        )
+    )
+
+# --- Header: title and language (visible on phones) ---
+_, lang_col = st.columns([2, 1])
+with lang_col:
+    lang = st.selectbox(
+        t("select_language", st.session_state["lang"]),
         options=list(LANGUAGES.keys()),
         format_func=lambda code: LANGUAGES[code],
         key="lang",
     )
-    st.divider()
-    st.subheader(t("sidebar_settings", lang_code))
-    weather_mode = st.radio(
-        t("weather_mode_label", lang_code),
-        options=["live", "avg"],
-        format_func=lambda m: (
-            t("weather_mode_live", lang_code)
-            if m == "live"
-            else t("weather_mode_avg", lang_code)
-        ),
-        key="weather_mode",
-    )
-    st.divider()
-    with st.expander(t("sidebar_about", lang_code), expanded=False):
-        acc_value = metrics.get("random_forest_accuracy")
-        acc_str = f"{acc_value:.2f}%" if acc_value is not None else "N/A"
-        st.markdown(
-            t(
-                "about_model",
-                lang_code,
-                n_trees=metrics.get("n_estimators", 100),
-                rows=metrics.get("rows", 2200),
-                crops=metrics.get("num_crops", 22),
-                acc=acc_str,
-            )
-        )
-
-lang = st.session_state["lang"]
-
-# Apply weather mode switch to form fields immediately before widgets render
-if weather_mode != st.session_state["last_weather_mode"]:
-    st.session_state["last_weather_mode"] = weather_mode
-    if st.session_state.get("weather_data"):
-        apply_weather_to_state(st.session_state["weather_data"], weather_mode)
-
-# --- Main Header ---
-st.title(t("title", lang))
-st.write(t("subtitle", lang))
+hero(t("title", lang).replace("🌱", "").strip(), t("subtitle", lang))
 
 tab_recommend, tab_validate = st.tabs(
     [t("tab_recommend", lang), t("tab_validate", lang)]
 )
 
 with tab_recommend:
-    # --- Step 1: Location & Live Weather ---
-    st.subheader(t("step_location", lang))
+    with st.container(key="card_location"):
+        # --- Step 1: Location & Live Weather ---
+        st.subheader(t("step_location", lang))
 
-    location_mode = st.radio(
-        t("location_mode", lang),
-        options=["state", "search"],
-        format_func=lambda m: (
-            t("mode_state", lang) if m == "state" else t("mode_search", lang)
-        ),
-        horizontal=True,
-        key="location_mode",
-    )
-
-    target_lat: float
-    target_lon: float
-    target_label: str
-    target_fallback: Dict[str, float] = INDIAN_STATES[st.session_state["selected_state"]]["fallback"]
-    ready_to_fetch = True
-
-    if location_mode == "state":
-        state_names = get_state_names()
-        selected_state = st.selectbox(
-            t("select_state", lang),
-            options=state_names,
-            key="selected_state",
+        location_mode = st.radio(
+            t("location_mode", lang),
+            options=["state", "search"],
+            format_func=lambda m: (
+                t("mode_state", lang) if m == "state" else t("mode_search", lang)
+            ),
+            horizontal=True,
+            key="location_mode",
         )
-        state_cfg = INDIAN_STATES[selected_state]
-        target_lat = state_cfg["lat"]
-        target_lon = state_cfg["lon"]
-        target_label = f"{state_cfg['city']}, {selected_state}"
-        target_fallback = state_cfg["fallback"]
 
-        if selected_state != st.session_state["last_state"]:
-            st.session_state["last_state"] = selected_state
-            new_soil = state_cfg["soil"]
-            st.session_state["soil_type"] = new_soil
-            st.session_state["last_soil_type"] = new_soil
-            apply_soil_to_state(new_soil)
+        weather_mode = st.radio(
+            t("weather_mode_label", lang),
+            options=["live", "avg"],
+            format_func=lambda m: t(f"weather_mode_{m}", lang),
+            horizontal=True,
+            key="weather_mode",
+        )
+        if weather_mode != st.session_state["last_weather_mode"]:
+            st.session_state["last_weather_mode"] = weather_mode
+            if st.session_state.get("weather_data"):
+                apply_weather_to_state(st.session_state["weather_data"], weather_mode)
+
+        target_lat: float
+        target_lon: float
+        target_label: str
+        target_fallback: Dict[str, float] = INDIAN_STATES[st.session_state["selected_state"]]["fallback"]
+        ready_to_fetch = True
+
+        if location_mode == "state":
+            state_names = get_state_names()
+            selected_state = st.selectbox(
+                t("select_state", lang),
+                options=state_names,
+                key="selected_state",
+            )
+            state_cfg = INDIAN_STATES[selected_state]
+            target_lat = state_cfg["lat"]
+            target_lon = state_cfg["lon"]
+            target_label = f"{state_cfg['city']}, {selected_state}"
+            target_fallback = state_cfg["fallback"]
+
+            if selected_state != st.session_state["last_state"]:
+                st.session_state["last_state"] = selected_state
+                new_soil = state_cfg["soil"]
+                st.session_state["soil_type"] = new_soil
+                st.session_state["last_soil_type"] = new_soil
+                apply_soil_to_state(new_soil)
+                with st.spinner(t("fetching_weather", lang)):
+                    fetch_or_fallback(
+                        target_lat, target_lon, target_label, target_fallback, weather_mode
+                    )
+                st.session_state["last_target_coords"] = (target_lat, target_lon)
+        else:
+            search_col, btn_col = st.columns([4, 1])
+            with search_col:
+                query = st.text_input(
+                    t("search_city_label", lang),
+                    placeholder=t("search_city_placeholder", lang),
+                    key="city_search_query",
+                )
+            with btn_col:
+                st.write("")
+                st.write("")
+                do_search = st.button(t("search_button", lang), use_container_width=True)
+
+            if do_search and query.strip():
+                try:
+                    matches = cached_search_locations(query.strip())
+                    st.session_state["search_results"] = matches
+                    if not matches:
+                        st.warning(t("no_location_found", lang))
+                except WeatherServiceError:
+                    st.session_state["search_results"] = []
+                    st.error(t("search_error", lang))
+
+            results = st.session_state.get("search_results", [])
+            if results:
+                selected_idx = st.selectbox(
+                    t("select_match", lang),
+                    options=list(range(len(results))),
+                    format_func=lambda idx: results[idx]["display"],
+                    key="selected_search_idx",
+                )
+                chosen = results[selected_idx]
+                target_lat = chosen["latitude"]
+                target_lon = chosen["longitude"]
+                target_label = chosen["display"]
+                admin1 = chosen.get("admin1", "")
+                if admin1 in INDIAN_STATES:
+                    target_fallback = INDIAN_STATES[admin1]["fallback"]
+                coords = (target_lat, target_lon)
+                if coords != st.session_state.get("last_target_coords"):
+                    with st.spinner(t("fetching_weather", lang)):
+                        fetch_or_fallback(
+                            target_lat, target_lon, target_label, target_fallback, weather_mode
+                        )
+                    st.session_state["last_target_coords"] = coords
+            else:
+                ready_to_fetch = False
+                state_cfg = INDIAN_STATES[st.session_state["selected_state"]]
+                target_lat = state_cfg["lat"]
+                target_lon = state_cfg["lon"]
+                target_label = f"{state_cfg['city']}, {st.session_state['selected_state']}"
+
+        if st.button(
+            "🔄 " + t("fetch_weather_btn", lang),
+            disabled=not ready_to_fetch,
+            use_container_width=False,
+        ):
+            cached_fetch_weather.clear()
             with st.spinner(t("fetching_weather", lang)):
                 fetch_or_fallback(
                     target_lat, target_lon, target_label, target_fallback, weather_mode
                 )
             st.session_state["last_target_coords"] = (target_lat, target_lon)
-    else:
-        search_col, btn_col = st.columns([4, 1])
-        with search_col:
-            query = st.text_input(
-                t("search_city_label", lang),
-                placeholder=t("search_city_placeholder", lang),
-                key="city_search_query",
-            )
-        with btn_col:
-            st.write("")
-            st.write("")
-            do_search = st.button(t("search_button", lang), use_container_width=True)
 
-        if do_search and query.strip():
-            try:
-                matches = cached_search_locations(query.strip())
-                st.session_state["search_results"] = matches
-                if not matches:
-                    st.warning(t("no_location_found", lang))
-            except WeatherServiceError:
-                st.session_state["search_results"] = []
-                st.error(t("search_error", lang))
+        # Display fetched weather metrics
+        weather = st.session_state.get("weather_data")
+        weather_label = st.session_state.get("weather_location_label", target_label)
 
-        results = st.session_state.get("search_results", [])
-        if results:
-            selected_idx = st.selectbox(
-                t("select_match", lang),
-                options=list(range(len(results))),
-                format_func=lambda idx: results[idx]["display"],
-                key="selected_search_idx",
-            )
-            chosen = results[selected_idx]
-            target_lat = chosen["latitude"]
-            target_lon = chosen["longitude"]
-            target_label = chosen["display"]
-            admin1 = chosen.get("admin1", "")
-            if admin1 in INDIAN_STATES:
-                target_fallback = INDIAN_STATES[admin1]["fallback"]
-            coords = (target_lat, target_lon)
-            if coords != st.session_state.get("last_target_coords"):
-                with st.spinner(t("fetching_weather", lang)):
-                    fetch_or_fallback(
-                        target_lat, target_lon, target_label, target_fallback, weather_mode
+        if weather:
+            if weather.get("source") == "live":
+                st.caption(
+                    t(
+                        "live_badge",
+                        lang,
+                        location=weather_label,
+                        lat=weather["latitude"],
+                        lon=weather["longitude"],
+                        time=weather["observed_at"],
                     )
-                st.session_state["last_target_coords"] = coords
-        else:
-            ready_to_fetch = False
-            state_cfg = INDIAN_STATES[st.session_state["selected_state"]]
-            target_lat = state_cfg["lat"]
-            target_lon = state_cfg["lon"]
-            target_label = f"{state_cfg['city']}, {st.session_state['selected_state']}"
-
-    if st.button(
-        "🔄 " + t("fetch_weather_btn", lang),
-        disabled=not ready_to_fetch,
-        use_container_width=False,
-    ):
-        cached_fetch_weather.clear()
-        with st.spinner(t("fetching_weather", lang)):
-            fetch_or_fallback(
-                target_lat, target_lon, target_label, target_fallback, weather_mode
-            )
-        st.session_state["last_target_coords"] = (target_lat, target_lon)
-
-    # Display fetched weather metrics
-    weather = st.session_state.get("weather_data")
-    weather_label = st.session_state.get("weather_location_label", target_label)
-
-    if weather:
-        if weather.get("source") == "live":
-            st.success(
-                t(
-                    "live_badge",
-                    lang,
-                    location=weather_label,
-                    lat=weather["latitude"],
-                    lon=weather["longitude"],
-                    time=weather["observed_at"],
                 )
-            )
-        else:
-            st.warning(t("fallback_warning", lang, location=weather_label))
+            else:
+                st.warning(t("fallback_warning", lang, location=weather_label))
 
-        w_col1, w_col2, w_col3, w_col4 = st.columns(4)
-        w_col1.metric(t("weather_temp_now", lang), f"{weather['current_temp']:.1f} °C")
-        w_col2.metric(t("weather_hum_now", lang), f"{weather['current_humidity']:.0f}%")
-        w_col3.metric(t("weather_rain_30d", lang), f"{weather['rain_30d_mm']:.1f} mm")
-        w_col4.metric(
-            t("weather_condition", lang),
-            t(weather.get("condition_key", "weather_unknown"), lang),
+            tiles([
+                ("🌡️", t("weather_temp_now", lang), f"{weather['current_temp']:.1f} °C"),
+                ("💧", t("weather_hum_now", lang), f"{weather['current_humidity']:.0f}%"),
+                ("🌧️", t("weather_rain_30d", lang), f"{weather['rain_30d_mm']:.1f} mm"),
+                ("⛅", t("weather_condition", lang), t(weather.get("condition_key", "weather_unknown"), lang)),
+            ])
+
+            if weather_mode == "avg":
+                st.caption(t("weather_applied_avg", lang))
+            else:
+                st.caption(t("weather_applied_live", lang))
+
+            if weather.get("source") == "live" and weather.get("rain_30d_mm", 0.0) < 20.0:
+                st.info(t("weather_dry_note", lang, rain=weather["rain_30d_mm"]))
+
+            daily_history = weather.get("daily_history") or []
+            if daily_history:
+                with st.expander(t("weather_history_expander", lang), expanded=False):
+                    hist_df = pd.DataFrame(daily_history).set_index("date")
+                    c_left, c_right = st.columns(2)
+                    with c_left:
+                        st.caption(t("chart_daily_rain", lang))
+                        st.bar_chart(hist_df[["rain_mm"]])
+                    with c_right:
+                        st.caption(t("chart_daily_temp", lang))
+                        st.line_chart(hist_df[["temp_avg"]])
+
+    with st.container(key="card_soil"):
+        # --- Step 2: Soil & Climate Parameters (Editable) ---
+        st.subheader(t("step_soil", lang))
+
+        soil_keys = get_soil_keys()
+        selected_soil = st.selectbox(
+            t("select_soil_type", lang),
+            options=soil_keys,
+            format_func=lambda k: soil_name(k, lang),
+            key="soil_type",
         )
 
-        if weather_mode == "avg":
-            st.caption(t("weather_applied_avg", lang))
-        else:
-            st.caption(t("weather_applied_live", lang))
+        if selected_soil != st.session_state["last_soil_type"]:
+            st.session_state["last_soil_type"] = selected_soil
+            apply_soil_to_state(selected_soil)
 
-        if weather.get("source") == "live" and weather.get("rain_30d_mm", 0.0) < 20.0:
-            st.info(t("weather_dry_note", lang, rain=weather["rain_30d_mm"]))
+        st.caption(t("soil_note", lang))
 
-        daily_history = weather.get("daily_history") or []
-        if daily_history:
-            with st.expander(t("weather_history_expander", lang), expanded=False):
-                hist_df = pd.DataFrame(daily_history).set_index("date")
-                c_left, c_right = st.columns(2)
-                with c_left:
-                    st.caption(t("chart_daily_rain", lang))
-                    st.bar_chart(hist_df[["rain_mm"]])
-                with c_right:
-                    st.caption(t("chart_daily_temp", lang))
-                    st.line_chart(hist_df[["temp_avg"]])
+        with st.form("crop_form"):
+            col1, col2, col3 = st.columns(3)
 
-    st.divider()
+            with col1:
+                nitrogen = st.number_input(
+                    t("label_n", lang), min_value=0, max_value=200, key="input_n"
+                )
+            with col2:
+                phosphorus = st.number_input(
+                    t("label_p", lang), min_value=0, max_value=200, key="input_p"
+                )
+            with col3:
+                potassium = st.number_input(
+                    t("label_k", lang), min_value=0, max_value=250, key="input_k"
+                )
+            col4, col5 = st.columns(2)
+            with col4:
+                ph = st.number_input(
+                    t("label_ph", lang),
+                    min_value=0.0,
+                    max_value=14.0,
+                    step=0.1,
+                    key="input_ph",
+                )
 
-    # --- Step 2: Soil & Climate Parameters (Editable) ---
-    st.subheader(t("step_soil", lang))
+                temperature = st.number_input(
+                    t("label_temp", lang),
+                    min_value=0.0,
+                    max_value=55.0,
+                    step=0.5,
+                    key="input_temp",
+                )
+            with col5:
+                humidity = st.number_input(
+                    t("label_hum", lang),
+                    min_value=0.0,
+                    max_value=100.0,
+                    step=1.0,
+                    key="input_hum",
+                )
+                rainfall = st.number_input(
+                    t("label_rain", lang),
+                    min_value=0.0,
+                    max_value=500.0,
+                    step=5.0,
+                    help=t("help_rain", lang),
+                    key="input_rain",
+                )
 
-    soil_keys = get_soil_keys()
-    selected_soil = st.selectbox(
-        t("select_soil_type", lang),
-        options=soil_keys,
-        format_func=lambda k: soil_name(k, lang),
-        key="soil_type",
-    )
-
-    if selected_soil != st.session_state["last_soil_type"]:
-        st.session_state["last_soil_type"] = selected_soil
-        apply_soil_to_state(selected_soil)
-
-    st.caption(t("soil_note", lang))
-
-    with st.form("crop_form"):
-        col1, col2 = st.columns(2)
-
-        with col1:
-            nitrogen = st.number_input(
-                t("label_n", lang), min_value=0, max_value=200, key="input_n"
+            submitted = st.form_submit_button(
+                t("submit_btn", lang), type="primary", use_container_width=True
             )
-            phosphorus = st.number_input(
-                t("label_p", lang), min_value=0, max_value=200, key="input_p"
-            )
-            potassium = st.number_input(
-                t("label_k", lang), min_value=0, max_value=250, key="input_k"
-            )
-            ph = st.number_input(
-                t("label_ph", lang),
-                min_value=0.0,
-                max_value=14.0,
-                step=0.1,
-                key="input_ph",
-            )
-
-        with col2:
-            temperature = st.number_input(
-                t("label_temp", lang),
-                min_value=0.0,
-                max_value=55.0,
-                step=0.5,
-                key="input_temp",
-            )
-            humidity = st.number_input(
-                t("label_hum", lang),
-                min_value=0.0,
-                max_value=100.0,
-                step=1.0,
-                key="input_hum",
-            )
-            rainfall = st.number_input(
-                t("label_rain", lang),
-                min_value=0.0,
-                max_value=500.0,
-                step=5.0,
-                help=t("help_rain", lang),
-                key="input_rain",
-            )
-
-        submitted = st.form_submit_button(
-            "🌾 " + t("submit_btn", lang), use_container_width=True
-        )
 
     # --- Step 3: Recommendations ---
     if submitted:
@@ -482,31 +479,20 @@ with tab_recommend:
         best_crop_label = crop_name(best_crop_key, lang)
         meta = CROP_METADATA.get(best_crop_key.lower(), {})
 
-        st.success(
-            f"### {t('result_title', lang, crop=f'**{best_crop_label}**')} "
-            f"({t('confidence_label', lang, conf=best_conf)})"
-        )
-
+        facts = []
         if meta:
-            info_col1, info_col2 = st.columns(2)
-            info_col1.metric(
-                t("season_label", lang),
-                t(f"season_{meta.get('season', 'kharif')}", lang),
-            )
-            info_col2.metric(
-                t("water_label", lang),
-                t(f"water_{meta.get('water', 'moderate')}", lang),
-            )
-
+            facts = [
+                (t("season_label", lang), t(f"season_{meta.get('season', 'kharif')}", lang)),
+                (t("water_label", lang), t(f"water_{meta.get('water', 'moderate')}", lang)),
+            ]
+        result_card(
+            t("result_title", lang, crop=best_crop_label),
+            t("confidence_label", lang, conf=best_conf),
+            facts,
+            best_crop_key.lower(),
+        )
         st.subheader(t("top_3_heading", lang))
-        cols = st.columns(3)
-        for idx, (crop_key, conf) in enumerate(top_3):
-            with cols[idx]:
-                st.metric(
-                    label=t("choice_label", lang, rank=idx + 1),
-                    value=crop_name(crop_key, lang),
-                    delta=t("match_label", lang, conf=conf),
-                )
+        ranking([(key.lower(), crop_name(key, lang), conf) for key, conf in top_3])
 
         st.subheader(t("comparison_heading", lang))
         conf_col_name = t("chart_col_confidence", lang)
